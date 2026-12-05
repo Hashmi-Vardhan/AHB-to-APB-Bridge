@@ -1,131 +1,211 @@
-# AHB-to-APB-Bridge
-The AHB to APB bridge is an AHB slave and the only APB master which provides an interface between the highspeed AHB and the low-power APB. Read and write transfers on the AHB are converted into equivalent transfers on the APB.
+# AHB-to-APB Bridge
 
-# About the AMBA Buses
-The Advanced Microcontroller Bus Architecture (AMBA) specification defines an on-chip communications standard for designing high-performance embedded microcontrollers. Three distinct buses are defined within the AMBA specification:
+A 32-bit Verilog implementation of an AMBA AHB-to-APB bridge, developed to explore on-chip bus communication, address decoding, pipelined signals and finite state machine-based peripheral control.
 
-• Advanced High-performance Bus (AHB)
+The bridge acts as an AHB-side slave and APB-side master, translating system bus read and write requests into peripheral transactions. This repository contains the original RTL, simulation models and historical design results.
 
-• Advanced System Bus (ASB)
+**Tools:** `Verilog HDL` `ModelSim` `Quartus Prime` `Cyclone V`
 
-• Advanced Peripheral Bus (APB).
+---
 
-# Advanced High-performance Bus (AHB)
-The AMBA AHB is for high-performance, high clock frequency system modules. The AHB acts as the high-performance system backbone bus. AHB supports the efficient connection of processors, on-chip memories and off-chip external memory interfaces with low-power peripheral macrocell functions. AHB is also specified to ensure ease of use in an efficient design flow using synthesis and automated test techniques.
+## Contents
 
-# Advanced System Bus (ASB)
-The AMBA ASB is for high-performance system modules. AMBA ASB is an alternative system bus suitable for use where the high-performance features of AHB are not required. ASB also supports the efficient connection of processors, on-chip memories and off-chip external memory interfaces with low-power peripheral macrocell functions.
+- [Architecture](#architecture)
+- [Design implementation](#design-implementation)
+- [Source files](#source-files)
+- [Simulation and verification](#simulation-and-verification)
+- [Synthesis results](#synthesis-results)
+- [Known limitations and further work](#known-limitations-and-further-work)
+- [References](#references)
 
-# Advanced Peripheral Bus (APB)
-The AMBA APB is for low-power peripherals. AMBA APB is optimized for minimal power consumption and reduced interface complexity to support peripheral functions. APB can be used in conjunction with either version of the system bus.
+---
 
-The overall architecture looks like the following:
-![image](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/ea4d35cf-492e-4e59-9830-be47ba7c7a6f)
+## Architecture
 
-# Basic Terminology
-Bus cycle
+The Advanced Microcontroller Bus Architecture (AMBA) provides a framework for on-chip communication. The original project focuses on connecting the high-performance AHB system bus to the lower-complexity APB peripheral bus; ASB is another bus described in the original AMBA reference material.
 
-A bus cycle is a basic unit of one bus clock period and for the purpose of AMBA AHB or APB protocol descriptions is defined from rising-edge to rising-edge transitions.
+![Original AMBA system architecture](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/ea4d35cf-492e-4e59-9830-be47ba7c7a6f)
 
-Bus transfer
+The bridge contains an AHB slave interface and an APB controller. The simulation environment supplies an AHB master and an APB peripheral model.
 
-An AMBA ASB or AHB bus transfer is a read or write operation of a data object, which may take one or more bus cycles. The bus transfer is terminated by a completion response from the addressed slave. An AMBA APB bus transfer is a read or write operation of a data object, which always requires two bus cycles.
+![Original AHB-to-APB bridge interface diagram](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/dc157751-d470-4681-b238-846ee2940766)
 
-Burst operation
+### Interface signals
 
-A burst operation is defined as one or more data transactions, initiated by a bus master, which have a consistent width of transaction to an incremental region of address space. The increment step per transaction is determined by the width of transfer (byte, halfword, word). No burst operation is supported on the APB.
+<details>
+<summary>AHB signal reference</summary>
 
-# AMBA Signals
-# AMBA AHB Signals
-![image](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/192df179-e8df-483f-b5be-70d25092bde1)
+![Original AHB signal reference](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/192df179-e8df-483f-b5be-70d25092bde1)
 
-# AMBA APB Signals
-![image](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/f3a91900-65d6-4bfb-86f3-ad34e3f67cba)
+</details>
 
-# Implementation
-# Objective
-To design and simulate a synthesizable AHB to APB bridge interface using Verilog and run single read and single write tests using AHB Master and APB Slave testbenches. The bridge unit converts system bus transfers into APB transfers and performs the following functions:
+<details>
+<summary>APB signal reference</summary>
 
-• Latches the address and holds it valid throughout the transfer.
+![Original APB signal reference](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/f3a91900-65d6-4bfb-86f3-ad34e3f67cba)
 
-• Decodes the address and generates a peripheral select, PSELx. Only one select signal can be active during a transfer.
+</details>
 
-• Drives the data onto the APB for a write transfer.
+---
 
-• Drives the APB data onto the system bus for a read transfer.
+## Design implementation
 
-• Generates a timing strobe, PENABLE, for the transfer
+### Design objectives
 
-• Can implement single read and write operations successfully.
+- Capture address, write data and transfer direction for bus conversion.
+- Decode addresses into peripheral select signals.
+- Generate APB address, write data, write control and enable signals.
+- Return peripheral read data to the AHB interface.
+- Exercise single read/write transactions and investigate sequential burst-like stimulus.
 
-The diagram below shows the interface:
+### Address decoding
 
-![image](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/dc157751-d470-4681-b238-846ee2940766)
+The AHB slave interface contains the following three address ranges. The upper bound of each range is exclusive.
 
-# Basic Implementation Tools
-• HDL Used : Verilog
+| Address range | Peripheral select |
+| :--- | :---: |
+| `0x80000000` – `0x83FFFFFF` | `001` |
+| `0x84000000` – `0x87FFFFFF` | `010` |
+| `0x88000000` – `0x8BFFFFFF` | `100` |
+| Outside these ranges | `000` |
 
-• Simulator Tool Used: ModelSIM
+The source generates a valid indication when the input ready signal is asserted, the address lies within the decoded region and the transfer type is NONSEQ or SEQ.
 
-• Synthesis Tool Used: Quartus Prime
+### APB controller
 
-• Family: Cyclone V
+The controller uses eight states to sequence read and write operations, including wait and pipelined write states. Its registered outputs include address, write data, peripheral select, enable, write direction and ready indication.
 
-• Device: 5CSXFC6D6F31I7ES
-# Design Modules
-# AHB Slave Interface
-An AHB bus slave responds to transfers initiated by bus masters within the system. The slave uses a HSELx select signal from the decoder to determine when it should respond to a bus transfer. All other signals required for the transfer, such as the address and control information, will be generated by the bus master.
+The original controller state diagram and state table are retained below.
 
-# APB Controller
-The AHB to APB bridge comprises a state machine, which is used to control the generation of the APB and AHB output signals, and the address decoding logic which is used to generate the APB peripheral select lines.
+<details>
+<summary>Controller state diagram</summary>
 
-# Notes
-The design files are attached in the repository along with the AHB Master and APB Slave which generates the appropriate signals. Only the Bridge is synthesizable and other modules are used as testbenches only to generate the necessary read/write operations. Below are the screenshots from the synthesis and the simulator tool
+![Original APB controller state diagram](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/eae2eaa4-4fe1-442c-8ed1-cf4f300f64de)
 
-# Simulation Results
-SINGLE WRITE Operation:
+</details>
 
-![image](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/2e2d96a7-a1db-44ea-9938-7a4f913ff82a)
+<details>
+<summary>Controller state table</summary>
 
-SINGLE READ Operation:
+![Original APB controller state table](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/44ff09f2-2084-467d-a254-526d8dcc6fea)
 
-![image](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/b1bb7367-965a-4bb7-8c01-5de09d3c87b8)
+</details>
 
-BURST WRITE with Increment 4 Burst:
+---
 
-![image](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/81992a07-de71-4a0c-a9c5-6045ecd914a2)
+## Source files
 
-BURST READ with Increment 4 Burst:
+| File | Module | Purpose |
+| :--- | :--- | :--- |
+| [Bridge_top (2).v](./Bridge_top%20%282%29.v) | `bridge_top` | Top-level bridge integration |
+| [AHB_slave_interface (2).v](./AHB_slave_interface%20%282%29.v) | `ahb_slave_interface` | Address decoding, valid generation and signal pipelining |
+| [APB_controller (2).v](./APB_controller%20%282%29.v) | `apb_controller` | FSM and APB output generation |
+| [AHB_master.v](./AHB_master.v) | `ahb_master` | Simulation stimulus tasks |
+| [APB_interface (2).v](./APB_interface%20%282%29.v) | `apb_interface` | Simulation-only peripheral model |
+| [top_tb (2).v](./top_tb%20%282%29.v) | `top_tb` | Integrated simulation testbench |
 
-![image](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/c198413a-b483-4689-83db-f7d5649d859c)
+The first three files are intended as synthesizable bridge RTL. The remaining modules are simulation support and are not intended for synthesis. Original filenames are preserved.
 
-# Synthesis Results
-RTL SCHEMATIC of BRIDGE:
+---
 
-![image](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/9bf6fa66-9f8e-4156-a387-68c015448727)
+## Simulation and verification
 
-RTL SCHEMATIC of AHB Slave:
+### Toolchain
 
-![AHB Slave](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/e6d0770f-80f0-4c75-b7c7-b5efbbba084b)
+| Tool / target | Original configuration |
+| :--- | :--- |
+| HDL | Verilog |
+| Simulator | ModelSim |
+| Synthesis | Quartus Prime |
+| FPGA family | Cyclone V |
+| Device | `5CSXFC6D6F31I7ES` |
 
-RTL SCHEMTIC OF APB Controller: 
+### Running the original testbench
 
-![APB Controller](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/0680e7bc-dd34-4405-ad53-5fb7839ef58e)
+From the repository directory, use the ModelSim transcript:
 
-STATE DIAGRAM of APB Controller:
+```tcl
+vlib work
+vlog AHB_master.v {AHB_slave_interface (2).v} {APB_controller (2).v} {APB_interface (2).v} {Bridge_top (2).v} {top_tb (2).v}
+vsim work.top_tb
+add wave -r sim:/top_tb/*
+run -all
+```
 
-![image](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/eae2eaa4-4fe1-442c-8ed1-cf4f300f64de)
+The testbench includes selectable single read, single write, incrementing four-transfer write and incrementing four-transfer read tasks. The checked-in testbench currently enables the incrementing read task; edit the initial block to select another scenario.
 
-STATE TABLE for APB Controller:
+These commands describe the intended simulation flow. Compilation and simulation have not been rerun for this documentation update. See the known limitations below before relying on the results.
 
-![State Table](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/44ff09f2-2084-467d-a254-526d8dcc6fea)
+### Original simulation results
 
-# Further Work
-• Include functionality for burst read and burst write operations in AHB Master
+The following screenshots are retained from the original project. They are historical illustrations, not newly reproduced or self-checking test results.
 
-• Include an arbitration mechanism and arbitration signals to generalise the testbench
-# Documentation
-• AMBA Modules | Chapter 4 | [AMBA.Modules.pdf](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/files/11969495/AMBA.Modules.pdf)
+#### Single write
 
-• AMBA Specifications | Chapter 1,2,3 and 5 | [AMBA.Specifications.pdf](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/files/11969498/AMBA.Specifications.pdf)
+![Original single write simulation waveform](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/2e2d96a7-a1db-44ea-9938-7a4f913ff82a)
 
+#### Single read
+
+![Original single read simulation waveform](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/b1bb7367-965a-4bb7-8c01-5de09d3c87b8)
+
+#### Incrementing four-transfer write stimulus
+
+![Original incrementing four-transfer write waveform](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/81992a07-de71-4a0c-a9c5-6045ecd914a2)
+
+#### Incrementing four-transfer read stimulus
+
+![Original incrementing four-transfer read waveform](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/c198413a-b483-4689-83db-f7d5649d859c)
+
+---
+
+## Synthesis results
+
+The original project used Quartus Prime with the Cyclone V target listed above. To attempt synthesis, create a project containing the three bridge RTL files and select `bridge_top` as the top-level entity.
+
+The original RTL schematics are preserved here; synthesis has not been rerun against the currently checked-in sources.
+
+### Bridge top-level schematic
+
+![Original bridge RTL schematic](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/9bf6fa66-9f8e-4156-a387-68c015448727)
+
+<details>
+<summary>AHB slave interface schematic</summary>
+
+![Original AHB slave RTL schematic](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/e6d0770f-80f0-4c75-b7c7-b5efbbba084b)
+
+</details>
+
+<details>
+<summary>APB controller schematic</summary>
+
+![Original APB controller RTL schematic](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/assets/133083707/0680e7bc-dd34-4405-ad53-5fb7839ef58e)
+
+</details>
+
+---
+
+## Known limitations and further work
+
+This is an educational implementation, not a verified AMBA-compliant IP core. Static inspection of the current source identifies the following items for subsequent RTL and verification work:
+
+- Correct inconsistent internal signal names and widths in `bridge_top` (including the address pipeline and peripheral-select connections).
+- Drive the currently unassigned `hresp` output and define response behavior.
+- Review incomplete combinational assignments and the repeated condition in the controller's `wenable` state.
+- Review address, data and select alignment across pipeline stages and ready/stall conditions.
+- The original master includes four-transfer stimulus tasks, but does not properly model ready-dependent burst progress; its internal burst and size signals are not exposed to the bridge. Full burst support is not established by the historical waveforms.
+- Add a deterministic peripheral memory model, self-checking tests and assertions; evaluate wait-state and error handling and extend arbitration support if required.
+
+No RTL has been changed as part of this README update. No new performance, coverage or protocol-compliance claims are made.
+
+---
+
+## References
+
+- [AMBA Modules — Chapter 4](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/files/11969495/AMBA.Modules.pdf)
+- [AMBA Specifications — Chapters 1, 2, 3 and 5](https://github.com/Hashmi-Vardhan/AHB-to-APB-Bridge/files/11969498/AMBA.Specifications.pdf)
+
+Original reference documents and diagrams are retained from the previous README.
+
+---
+
+[Back to top](#ahb-to-apb-bridge)
